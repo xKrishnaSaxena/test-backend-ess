@@ -1,0 +1,29 @@
+{
+	"Comment - Policy File Metadata": "Policy File Metadata",
+	"policy_file_url": "https://ai.dev.zoolwork.com/static/policies.txt",
+	"policy_file_name": "policies.txt",
+
+	"Comment - Defaults for Sources": "Defaults for Sources",
+	"default_source": "مصدر غير معروف",
+	"default_section": "قسم غير محدد",
+
+	"Comment - Formatting Strings": "Formatting Strings",
+	"source_format": "{source} (القسم: {section})",
+	"sources_header": "\n\n**المصادر:**\n",
+	"sources_fallback": "\n\n**المصادر:**\n- [{file_name} (القسم ذو الصلة غير محدد بدقة)]({url})",
+
+	"Comment - Keywords": "Keywords",
+	"keywords": [
+		"أمومة",
+		"أبوة",
+		"عمل إضافي",
+		"إجازة",
+		"رواتب",
+		"ساعات العمل",
+		"قانون العمل",
+		"السياسات"
+	],
+
+	"Comment - General Policy Keywords": "General Policy Keywords",
+	"general_policy_keywords": ["قانون العمل", "سياسات"]
+}

@@ -9,8 +9,8 @@ def extract_task_data(
     translations_map: Dict[str, Any],
 ) -> Dict[str, Any]:
     """Extract task data including all approvers."""
-    # pick the right locale bundle
-    t = translations_map.get(lang, translations_map["en"])
+    translations_arr = translations_map.get(lang, translations_map["en"])
+    t = {**translations_arr["payroll"], **translations_arr["common"], **translations_arr["chat"], **translations_arr["leave"] }
     status_translations = t.get(
         "status_translations",
         translations_map["en"].get("status_translations", {})

@@ -17,7 +17,7 @@ import sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from leave.agents.leave_agents import (leave_application, leave_human, leave_complete, leave_router)
 from general.agents.general_agents import (rag, small_talk, payslip_retrieval, out_of_scope, list_payroll_months, yearly_payroll, get_paymap_period)
-from payroll.agents.payroll_agents import (payroll_router, display_payroll_table, display_salary_structure, modify_payroll_table, compare_payroll_table, compare_payroll_graph, payroll_out_of_scope, route_payroll_action)
+from payroll.agents.payroll_agents import (payroll_router, display_payroll_table, display_salary_structure, compare_payroll_table, compare_payroll_graph, payroll_out_of_scope, route_payroll_action)
 from reimbursement.agents.reimbursement_agents import (reimbursement_router, reimbursement_application, reimbursement_human, reimbursement_complete)
 from my_request_graph.chat_req_graph import graph as graph_req
 from team_approve_graph.chat_approv_graph import graph as graph_approv
@@ -421,7 +421,6 @@ builder.add_node("paymap_period", get_paymap_period)
 builder.add_node("payroll_router", payroll_router)
 builder.add_node("display_payroll_table", display_payroll_table)
 builder.add_node("display_salary_structure", display_salary_structure)
-builder.add_node("modify_payroll_table", modify_payroll_table)
 builder.add_node("compare_payroll_table", compare_payroll_table)
 builder.add_node("compare_payroll_graph", compare_payroll_graph)
 builder.add_node("payroll_out_of_scope", payroll_out_of_scope)
@@ -490,7 +489,7 @@ builder.add_conditional_edges(
 builder.add_conditional_edges(
     "payroll_router",
     route_payroll_action,
-    ["display_payroll_table", "display_salary_structure", "modify_payroll_table", "compare_payroll_table", "compare_payroll_graph", "payroll_out_of_scope"]
+    ["display_payroll_table", "display_salary_structure",  "compare_payroll_table", "compare_payroll_graph", "payroll_out_of_scope"]
 )
 
 builder.add_edge("payslip_retrieval", END)

@@ -4,6 +4,7 @@ from langsmith import traceable
 from config.logging_config import logger
 from config.llm_config import llm
 from config.translations_config import load_translations
+from langgraph.types import interrupt
 from datetime import datetime, timedelta
 from reimbursement.utils.api_utils import fetch_reimbursement_categories, submit_reimbursement_application
 translations = load_translations()
@@ -484,7 +485,12 @@ def reimbursement_application(state: State) -> State:
     }
     
 def reimbursement_human(state: State) -> State:
-    return state
+    user_text = interrupt(value="user")
+    return {
+        **state,
+        "messages": state["messages"] + [HumanMessage(content=user_text)],
+        "is_error": state.get("is_error", False)
+    }
 
 def reimbursement_complete(state: State) -> State:
     """Complete the reimbursement application process."""

@@ -4,7 +4,7 @@ from fastapi import HTTPException
 from tenacity import retry, stop_after_attempt, wait_exponential
 from typing import Optional
 from config.logging_config import logger
-HOST = "gw8.dev.zoolwork.com"
+HOST = "compbenefits8.dev.zoolwork.com"
  
 _client = httpx.Client(
     base_url=f"https://{HOST}",

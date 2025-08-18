@@ -1,0 +1,31 @@
+{
+	"Comment - Policy File Metadata": "Policy File Metadata",
+	"policy_file_url": "https://ai.dev.zoolwork.com/static/policies.txt",
+	"policy_file_name": "policies.txt",
+
+	"Comment - Defaults for Sources": "Defaults for Sources",
+	"default_source": "Unknown source",
+	"default_section": "Unnamed section",
+
+	"Comment - Formatting Strings": "Formatting Strings",
+	"source_format": "{source} (Section: {section})",
+	"sources_header": "\n\n**Sources:**\n",
+	"sources_fallback": "\n\n**Sources:**\n- [{file_name} (Relevant section not precisely identified)]({url})",
+
+	"Comment - Keywords": "Keywords",
+	"keywords": [
+		"maternity",
+		"paternity",
+		"overtime",
+		"leave",
+		"payroll",
+		"working hours",
+		"labor law",
+		"labour law",
+		"policy",
+		"policies"
+	],
+
+	"Comment - General Policy Keywords": "General Policy Keywords",
+	"general_policy_keywords": ["labor law", "labour law", "policies"]
+}

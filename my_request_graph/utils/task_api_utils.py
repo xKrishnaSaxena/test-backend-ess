@@ -100,6 +100,8 @@ def get_task_approval_data(
     }
 
     status, data = make_request("GET", path, headers)
+    logger.debug(f"API response body: {data}")
+
     if status >= 400:
         raise HTTPException(status_code=status, detail=data)
     return data

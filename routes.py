@@ -35,9 +35,9 @@ def setup_routes(app: FastAPI, graph, graph_req, graph_approv):
         )
 
     @app.post("/chat", response_model=ChatResponse)
-    @app.state.limiter.limit("1/second")
-    @app.state.limiter.limit("30/minute")
-    @app.state.limiter.limit("1000/day")
+    @app.state.limiter.limit("10/second")
+    @app.state.limiter.limit("600/minute") 
+    @app.state.limiter.limit("50000/day")
     async def chat(chat_req: ChatRequest, request: Request):
         try:
             logger.info(f"[chat] thread_id={chat_req.thread_id!r}, messages={chat_req.messages!r}, language={chat_req.language!r}")
@@ -81,9 +81,9 @@ def setup_routes(app: FastAPI, graph, graph_req, graph_approv):
             raise HTTPException(status_code=500, detail=str(e))
 
     @app.post("/chat-req", response_model=ChatResponse)
-    @app.state.limiter.limit("1/second")
-    @app.state.limiter.limit("30/minute")
-    @app.state.limiter.limit("1000/day")
+    @app.state.limiter.limit("10/second")
+    @app.state.limiter.limit("600/minute") 
+    @app.state.limiter.limit("50000/day")
     async def chat_req(chat_req: ChatTaskRequest, request: Request):
         try:
             logger.info(f"[chat-req] thread_id={chat_req.thread_id!r}, messages={chat_req.messages!r}, language={chat_req.language!r}, task_id={chat_req.task_id!r}")
@@ -128,9 +128,9 @@ def setup_routes(app: FastAPI, graph, graph_req, graph_approv):
             raise HTTPException(status_code=500, detail=str(e))
 
     @app.post("/chat-approv", response_model=ChatResponse)
-    @app.state.limiter.limit("1/second")
-    @app.state.limiter.limit("30/minute")
-    @app.state.limiter.limit("1000/day")
+    @app.state.limiter.limit("10/second")
+    @app.state.limiter.limit("600/minute") 
+    @app.state.limiter.limit("50000/day")
     async def chat_approv(chat_req: ChatTaskRequest, request: Request):
         try:
             logger.info(f"[chat-approv] thread_id={chat_req.thread_id!r}, messages={chat_req.messages!r}, language={chat_req.language!r}, task_id={chat_req.task_id!r}")

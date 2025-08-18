@@ -1,0 +1,171 @@
+{
+  "Comment - Payslip Status Messages": "Payslip Status Messages",
+  "retrieving_payslip": "Retrieving your payslip, please wait...",
+  "payslip_ready": "Your payslip for {month} {year} is ready.",
+  "payslip_widget_title": "{month} {year} Payslip",
+  "modified_payslip_ready": "Your modified payroll table for {month} {year} is ready.",
+  "comparison_payslip_ready": "Your salary breakdown comparison for {month} {year} and {month2} {year2} is ready.",
+  "comparison_graph_ready": "Your {field_name} comparison graph for {month} {year} and {month2} {year2} is ready.",
+  "comparison_title": "Salary Breakdown Comparison: {month1} {year1} vs {month2} {year2}",
+  "graph_title": "Comparison Overview: {label}",
+
+  "Comment - Paymap and Salary Structure Messages": "Paymap and Salary Structure Messages",
+  "paymap_period": "Your paymap period is from {start} to {end}.",
+  "no_paymap_data": "No paymap data found for this period.",
+  "no_paymap_found": "No paymap found for the specified period.",
+  "no_salary_structure": "No salary structure information available for the selected date range. Please verify the dates are within your employment period.",
+  "no_salary_structure_error": "No salary structure information available for the selected date range. Please verify the dates are within your employment period.",
+
+  "Comment - Calculation Labels": "Calculation Labels",
+  "flat_calculation": "Flat {amount}",
+  "percentage_calculation": "{percentage}% of Base",
+  "formula_part": "{percentage}% of {type_name}",
+  "calculation_flat": "Flat {amount}",
+  "calculation_percentage": "{percentage}% of Base",
+  "calculation_formula_part": "{percentage}% of {type_name}",
+  "calculation_flat_heading": "Flat",
+  "calculation_na": "N/A",
+  "currency_label": "Currency",
+
+  "Comment - Component Labels": "Component Labels",
+  "base_default": "Base",
+  "earning_default": "Earning",
+  "deduction_default": "Deduction",
+  "reimbursement_default": "Reimbursement",
+  "social_insurance_default": "Social Insurance",
+  "base_label": "Base",
+  "earning_label": "Earning",
+  "deduction_label": "Deduction",
+  "reimbursement_label": "Reimbursement",
+  "social_insurance_label": "Social Insurance",
+
+  "Comment - Table and Section Labels": "Table and Section Labels",
+  "title": "SALARY STRUCTURE",
+  "headers": [
+    "Salary Component Name",
+    "Calculation Type",
+    "Amount (SAR) / Month",
+    "Annually Amount (SAR)"
+  ],
+  "sections": {
+    "earnings": "EARNINGS",
+    "statutory": "STATUTORY",
+    "deductions": "DEDUCTIONS"
+  },
+
+  "Comment - CTC and Contribution Labels": "CTC and Contribution Labels",
+  "ctc_label": "CTC Company",
+  "ctc_annual": "SAR {amount}",
+  "basic_component": "{name} (Include In CTC)",
+  "allowance_component": "{name} (Include In CTC)",
+  "employer_contribution": "Employer Contribution - {name}",
+  "employee_contribution": "Employee Contribution - {name}",
+
+  "Comment - Error Messages": "Error Messages",
+  "error_prefix": "Error: {error}",
+  "invalid_response_format": "Invalid response format from salary structure API",
+  "json_decode_error": "Invalid response format from salary structure API",
+  "payroll_error": "Error for {month} {year}: {error}",
+
+  "Comment - Prompt Messages": "Prompt Messages",
+  "specify_month": "Please specify which month's payslip you'd like to see.",
+  "specify_year": "Please specify the year for {month}'s payroll data.",
+  "specify_month_to_modify": "Please specify which month's payroll data you'd like to modify.",
+  "specify_first_month": "Please specify the first month for comparison.",
+  "specify_second_month": "Please specify the second month for comparison.",
+
+  "Comment - No Data and Retry Messages": "No Data and Retry Messages",
+  "no_data_error": "No paymap data found for this period.",
+  "no_payroll_data": "No payroll data found for {month} {year}. The payslip may not be available yet or the data doesn't exist for this period.",
+  "no_payroll_data_year": "No payroll data available for the year {year}.",
+  "no_payroll_data_single": "No payroll data found for {month} {year}: {error}",
+  "try_different_months": "Please try different months or contact support if the issue persists.",
+
+  "Comment - API Errors and System Errors": "API Errors and System Errors",
+  "payroll_fetch_error": "Error fetching payroll data (Status code: {status_code}). Please try again later or contact support.",
+  "payroll_connection_error": "There was a problem connecting to the payroll system. Please try again later.",
+  "payslip_generation_error": "Error generating payslip (Status code: {status_code}). Please try again later or contact support.",
+  "payslip_generation_problem": "There was a problem generating your payslip. Please try again later.",
+  "yearly_payroll_api_error": "API error: Status {status_code}",
+  "no_yearly_payroll_data": "No payroll data found for this year.",
+  "yearly_payroll_retrieval_error": "Unable to retrieve yearly payroll data: {error}",
+  "yearly_payroll_error": "Error fetching payroll data for {year}: {error}",
+  "unknown_error": "Unknown error",
+
+  "Comment - Keywords": "Keywords",
+  "housing_keyword": "housing",
+  "travel_keywords": ["travel", "transport"],
+
+  "Comment - Payroll Month and Input Errors": "Payroll Month and Input Errors",
+  "payroll_months_list": "Here are the payroll months for {year}:\n{months}",
+  "invalid_year": "'{year}' is not a valid year. Please try something like 2025.",
+  "invalid_month": "I couldn’t recognize '{month}' as a valid month. Please specify a valid month like January, February, etc.",
+  "invalid_year_range": "The year {year} seems invalid. Please specify a year between 2000 and 2100.",
+
+  "Comment - Success Messages": "Success Messages",
+  "success_msg": "Your salary structure for {month} {year} is ready.",
+
+  "Comment - Miscellaneous Labels": "Miscellaneous Labels",
+  "currency_label": "SAR",
+
+  "component_header": "Component",
+  "month_header": "{month} ({currency})",
+  "difference_header": "Difference ({currency})",
+  "total_earnings_label": "Total Earnings",
+  "total_deductions_label": "Total Deductions",
+  "net_pay_label": "Net Pay",
+
+  "Comment - Field Mappings": "Field Mappings",
+  "field_mappings": {
+    "net_pay": {
+      "key": "net_pay",
+      "label": "Net Pay ({currency})"
+    },
+    "earnings": {
+      "key": "total_earnings",
+      "label": "Total Earnings ({currency})"
+    },
+    "deductions": {
+      "key": "total_deductions",
+      "label": "Total Deductions ({currency})"
+    },
+    "housing": {
+      "key": "housing",
+      "label": "Housing ({currency})"
+    },
+    "travel": {
+      "key": "travel",
+      "label": "Travel ({currency})"
+    },
+    "days_worked": {
+      "key": "days_worked",
+      "label": "Days Worked"
+    },
+    "absent_days": {
+      "key": "absent_days",
+      "label": "Absent Days"
+    }
+  },
+
+  "Comment - Yearly Summary Messages": "Yearly Summary Messages",
+  "total_earnings": "- Total Earnings: SAR {amount:.2f}",
+  "total_deductions": "- Total Deductions: SAR {amount:.2f}",
+  "total_net_pay": "- Total Net Pay: SAR {amount:.2f}",
+  "total_housing": "- Total Housing Allowance: SAR {amount:.2f}",
+  "total_travel": "- Total Travel Allowance: SAR {amount:.2f}",
+  "total_days_worked": "- Total Days Worked: {count}",
+  "total_absent_days": "- Total Absent Days: {count}",
+
+  "earnings_breakdown": "Earnings Breakdown:\n{breakdown}",
+  "deductions_breakdown": "Deductions Breakdown:\n{breakdown}",
+  "breakdown_item": "- {name}: SAR {amount:.2f}",
+
+  "yearly_summary_header": "For **{year}** (months: {months}), based on {entry_count} payroll entries:",
+  "yearly_net_pay": "For **{year}** (months: {months}), Total Net Pay: SAR {net_pay:.2f}",
+  "yearly_deductions": "For **{year}** (months: {months}), Total Deductions: SAR {deductions:.2f}\nDeductions Breakdown:\n{breakdown}",
+  "yearly_earnings": "For **{year}** (months: {months}), Total Earnings: SAR {earnings:.2f}\nEarnings Breakdown:\n{breakdown}",
+  "yearly_housing": "For **{year}** (months: {months}), Total Housing Allowance: SAR {housing:.2f}",
+  "yearly_travel": "For **{year}** (months: {months}), Total Travel Allowance: SAR {travel:.2f}",
+  "yearly_days_worked": "For **{year}** (months: {months}), Total Days Worked: {days_worked}",
+  "yearly_absent_days": "For **{year}** (months: {months}), Total Absent Days: {absent_days}"
+}

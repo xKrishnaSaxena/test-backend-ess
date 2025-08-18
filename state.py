@@ -42,3 +42,7 @@ class State(TypedDict):
     period_month: Optional[int]
     claim_amount: Optional[float]
     available_categories: Optional[list]
+    exclusion_requested: Optional[bool]
+    client_annualVacationRuleKSA: Optional[Dict[str, Any]]
+    client_uploadFileIfLeaveExceeds: Optional[Dict[str, Any]]
+    client_isRejoiningConfirmationRequired: Optional[bool]

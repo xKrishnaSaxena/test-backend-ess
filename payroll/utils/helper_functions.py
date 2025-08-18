@@ -15,7 +15,11 @@ def get_payroll_period(month_str: str, year_str: str) -> tuple[str, str]:
     if month_str not in month_numbers:
         raise ValueError(f"Invalid month: {month_str}")
     month = month_numbers[month_str]
-    year = int(year_str)
+    if(year_str == None):
+        year = datetime.now().year
+        year_str=str(year)
+    else:
+        year = int(year_str)
     
     start_date = datetime(year, month, 1, 0, 0, 0)
     end_date = start_date + timedelta(days=1) - timedelta(seconds=1)
@@ -30,7 +34,8 @@ def get_comparison_table_data(
     month2: str, 
     language: str = "en"
 ) -> dict:
-    t = translations.get(language, translations["en"])
+    translations_arr = translations.get(language, translations["en"])
+    t = {**translations_arr["payroll"], **translations_arr["common"]}
     api_currency = payroll_data1.get("currency", "SAR")
     
     currency_label = t["currency_label"]
@@ -118,7 +123,8 @@ def get_comparison_graph_data(
     field: str = "net_pay",
     language: str = "en"
 ) -> dict:
-    t = translations.get(language, translations["en"])
+    translations_arr = translations.get(language, translations["en"])
+    t = {**translations_arr["payroll"], **translations_arr["common"]}
     api_currency = payroll_data1.get("currency", "SAR")
     currency_label = t["currency_label"]
     
@@ -172,7 +178,8 @@ def get_comparison_graph_data(
     return graph_data
 
 def get_salary_structure_table_data(salary_structure: dict, language: str = "en") -> dict:
-    t = translations.get(language, translations["en"])
+    translations_arr = translations.get(language, translations["en"])
+    t = {**translations_arr["payroll"], **translations_arr["common"], **translations_arr["chat"], **translations_arr["leave"] }
 
     table_data = {
         "type": "table",

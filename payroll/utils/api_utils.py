@@ -120,7 +120,8 @@ def get_salary_structure(
     auth_token: str,
     language: str = "en"
 ) -> dict:
-    t = translations.get(language, translations["en"])
+    translations_arr = translations.get(language, translations["en"])
+    t = {**translations_arr["payroll"], **translations_arr["common"], **translations_arr["chat"], **translations_arr["leave"] }
     headers = {'Authorization': f'Bearer {auth_token}'}
     url = f"https://compbenefits8.dev.zoolwork.com/api/CompBenefits/employees/paymap?employeeId={employee_id}&includeDetails=true"
     logger.info(f"Requesting API URL: {url}")

@@ -39,7 +39,9 @@ def map_leave_types(data, language):
 
 def fetch_data(key, state, param=None):
     """Fetch specific data for question handling."""
-    t = translations.get(state.get("language", "en"), translations["en"])
+    language = state.get("language", "en")
+    translations_arr = translations.get(language, translations["en"])
+    t = {**translations_arr["payroll"], **translations_arr["common"], **translations_arr["chat"], **translations_arr["leave"] }
     if key == "leave_types":
         return ", ".join(lt["name"] for lt in state.get("available_leave_types", []))
     elif key == "balance":
@@ -68,7 +70,8 @@ def extract_task_data(
     Extract task data including all approvers and additional fields for dynamic approval logic,
     using the provided translations map.
     """
-    t = translations.get(lang, translations["en"])
+    translations_arr = translations.get(lang, translations["en"])
+    t = {**translations_arr["payroll"], **translations_arr["common"], **translations_arr["chat"], **translations_arr["leave"] }
     status_translations = t.get("status_translations", {})
 
     def get_localized_value(obj: Dict[str, Any], path: str, fallback_lang: str = "en") -> str:

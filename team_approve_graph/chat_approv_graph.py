@@ -14,23 +14,12 @@ from team_approve_graph.utils.task_api_utils import fetch_task_raw, perform_work
 from team_approve_graph.utils.constants import WORKFLOW_ACTION_MAP
 from team_approve_graph.utils.helper_functions import extract_task_data
 from team_approve_graph.state import State
+from config.translations_config import load_translations
 
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
-LOCALE_DIR = Path(__file__).parent.parent / "locale"
-
-def load_translations():
-    translations = {}
-    for locale in os.listdir(LOCALE_DIR):
-        locale_path = LOCALE_DIR / locale / "translations.json"
-        if locale_path.is_file():
-            with open(locale_path, "r", encoding="utf-8") as f:
-                translations[locale] = json.load(f)
-                if "status_translations" not in translations[locale]:
-                    logger.warning(f"Missing 'status_translations' in {locale_path}")
-    return translations
 
 translations = load_translations()
 
@@ -76,7 +65,9 @@ def analyzer(state: State) -> State:
 
     task_data = fetch_task_data(state["task_id"], state["company_id"], state["language"],state["token"])
     if task_data.get("error"):
-        t = translations.get(state["language"], translations["en"])
+        language = state.get("language", "en")
+        translations_arr = translations.get(language, translations["en"])
+        t = {**translations_arr["payroll"], **translations_arr["common"], **translations_arr["chat"], **translations_arr["leave"] }
         user_msg = t.get(
             "fetch_error",
             "Sorry, I’m having trouble retrieving the task details right now."
@@ -150,7 +141,8 @@ def decision_making(state: State) -> State:
     """Handle decision-making dynamically based on action."""
     step = state.get("current_step", "start")
     language = state.get("language", "en")
-    t = translations.get(language, translations["en"])
+    translations_arr = translations.get(language, translations["en"])
+    t = {**translations_arr["payroll"], **translations_arr["common"], **translations_arr["chat"], **translations_arr["leave"] }
     task_data = fetch_task_data(
         state["task_id"],
         state["company_id"],
@@ -275,6 +267,8 @@ def decision_making(state: State) -> State:
 
     if step == "start":
         question = t[f"{action}_confirmation"].format(emp_name=emp_name)
+        require_reason = action in ["reject", "send_back"]
+
         widget = {
             "confirmation": {
                 "type": "confirmation",
@@ -289,7 +283,7 @@ def decision_making(state: State) -> State:
                 "type": "reason_input",
                 "title": t.get(f"{action}_reason_title", f"{action.capitalize()} Reason"),
                 "placeholder": t.get(f"{action}_reason_placeholder", "Enter the reason..."),
-                "required": False
+                "required": require_reason  
             }
         }
         return {
@@ -309,7 +303,8 @@ def decision_human(state: State) -> State:
 def decision_complete(state: State) -> State:
     """Finalize decision."""
     language = state.get("language", "en")
-    t = translations.get(language, translations["en"])
+    translations_arr = translations.get(language, translations["en"])
+    t = {**translations_arr["payroll"], **translations_arr["common"], **translations_arr["chat"], **translations_arr["leave"] }
     action = state["decision_type"]
     reason = state.get("reason", "")
     task_data = fetch_task_data(state["task_id"], state["company_id"], language,state["token"])
@@ -334,7 +329,8 @@ def decision_complete(state: State) -> State:
 def task_agent(state: State) -> State:
     """Handle task-related queries."""
     task_id, company_id, language = state.get("task_id"), state.get("company_id"), state.get("language", "en")
-    t = translations.get(language, translations["en"])
+    translations_arr = translations.get(language, translations["en"])
+    t = {**translations_arr["payroll"], **translations_arr["common"], **translations_arr["chat"], **translations_arr["leave"] }
     if not task_id or not company_id:
         return {**state, "messages": state["messages"] + [AIMessage(content=t["provide_task_company_id"])], "widget": None, "action": None}
     try:
@@ -404,7 +400,8 @@ def out_of_scope_agent(state: State) -> State:
         return state
 
     language = state.get("language", "en")
-    t = translations.get(language, translations["en"])
+    translations_arr = translations.get(language, translations["en"])
+    t = {**translations_arr["payroll"], **translations_arr["common"], **translations_arr["chat"], **translations_arr["leave"] }
     return {
         **state,
         "messages": state["messages"] + [ AIMessage(content=t["out_of_scope"]) ],

@@ -18,25 +18,22 @@ def payroll_router(state: State):
 Classify the user’s message into EXACTLY one of these payroll-related categories:
 
 1) "display_payroll_table,<month>,<year>" or "display_payroll_table,<month>" or "display_payroll_table" 
-   if the user asks for a detailed salary breakdown table for a single period (e.g., "Show salary breakdown for January 2025" or "إظهار تفاصيل الرواتب لشهر يناير 2025").
+   if the user asks for a detailed salary breakdown table for a single period (e.g., "Show salary breakdown for January 2025" or "إظهار تفاصيل الرواتب لشهر يناير 2025").If the user requests to exclude any components (e.g., "Show salary breakdown for January 2025 without housing"), append ',exclusion_requested' to the classification (e.g., "display_payroll_table,january,2025,exclusion_requested").
 
-2) "modify_payroll_table,<month>,<year>,<exclude>" or "modify_payroll_table,<month>,<exclude>" or "modify_payroll_table,,<exclude>"
-   if the user asks to modify a salary breakdown table by excluding rows (e.g., "Show salary breakdown for January without personal loan" or "إظهار تفاصيل الرواتب لشهر يناير بدون القرض الشخصي").
-
-3) "compare_payroll_table,<month1>,<year1>,<month2>,<year2>" 
+2) "compare_payroll_table,<month1>,<year1>,<month2>,<year2>" 
    if the user asks to compare salary breakdowns between two months as a table (e.g., "Compare salary breakdown of January 2025 and February 2025" or "مقارنة تفاصيل الرواتب لشهر يناير 2025 وفبراير 2025"). 
    This is the default for comparisons unless a graph is explicitly requested.
 
-4) "compare_payroll_graph,<month1>,<year1>,<month2>,<year2>,<field>" 
+3) "compare_payroll_graph,<month1>,<year1>,<month2>,<year2>,<field>" 
    if the user explicitly asks to compare payroll data between two months with a graph (e.g., "Compare January and February with graph for net pay" or "مقارنة يناير وفبراير برسم بياني للراتب الصافي"). 
    <field> can be "net_pay" (default), "earnings", "deductions", "housing", "travel", "days_worked", "absent_days", 
    or any specific earning/deduction name. Extract the field if specified; otherwise, default to "net_pay". 
    Requires "graph" or "chart" (or "رسم بياني" in Arabic) in the query.
 
-5) "display_salary_structure,<month>,<year>" or "display_payroll_table,<month>" or "display_salary_structure"  - For salary component structures for a single period (e.g., "Show my salary components", 
+4) "display_salary_structure,<month>,<year>" or "display_payroll_table,<month>" or "display_salary_structure"  - For salary component structures for a single period (e.g., "Show my salary components", 
    "إظهار مكونات الراتب","Show me my salary structure","أرني هيكل الراتب الخاص بي"," "What's included in my CTC?", "ما هي مكونات التعويضات؟")
 
-6) "payroll_out_of_scope" if the request doesn’t fit any of the above payroll visualization categories.
+5) "payroll_out_of_scope" if the request doesn’t fit any of the above payroll visualization categories.
 
 *New Rules for Salary Structure:*
 - Use "display_salary_structure" for requests about:
@@ -106,6 +103,7 @@ User’s Message:
         elif action == "display_payroll_table":
             month = intent_parts[1].strip() if len(intent_parts) > 1 and intent_parts[1] else None
             year = intent_parts[2].strip() if len(intent_parts) > 2 and intent_parts[2] else None
+            exclusion_requested = len(intent_parts) > 3 and intent_parts[3].strip() == "exclusion_requested"
             return {
                 "messages": state["messages"],
                 "action": "display_payroll_table",
@@ -118,7 +116,8 @@ User’s Message:
                 "exclude_rows": None,
                 "compare_months": False,
                 "month2": None,
-                "year2": None
+                "year2": None,
+                "exclusion_requested": exclusion_requested
             }
         elif action == "display_salary_structure":
             month = intent_parts[1].strip() if len(intent_parts) > 1 and intent_parts[1] else None
@@ -133,24 +132,6 @@ User’s Message:
                 "show_graph": False,
                 "payslip_data_url": None,
                 "exclude_rows": None,
-                "compare_months": False,
-                "month2": None,
-                "year2": None
-            }
-        elif action == "modify_payroll_table":
-            month = intent_parts[1].strip() if len(intent_parts) > 1 and intent_parts[1] else None
-            year = intent_parts[2].strip() if len(intent_parts) > 2 and intent_parts[2] else None
-            exclude = intent_parts[3].strip() if len(intent_parts) > 3 and intent_parts[3] else None
-            return {
-                "messages": state["messages"],
-                "action": "modify_payroll_table",
-                "month": month,
-                "year": year,
-                "show_table": True,
-                "widget": None,
-                "show_graph": False,
-                "payslip_data_url": None,
-                "exclude_rows": exclude,
                 "compare_months": False,
                 "month2": None,
                 "year2": None
@@ -398,130 +379,17 @@ def display_payroll_table(state: State):
         "table_widget": table_widget,
         "pdf_widget": pdf_widget
     }
-
-    success_message = t.get("payslip_ready", "Your payroll table for {month} {year} is ready.").format(
-        month=t["months"].get(month.lower(), month.capitalize()) if language == "ar" else month.capitalize(),
-        year=year
-    )
-
-    return {
-        "messages": state["messages"] + [AIMessage(content=success_message)],
-        "action": None,
-        "widget": combined_widget,
-        "show_table": False,
-        "show_graph": False,
-        "payslip_data_url": None,
-        "exclude_rows": None,
-        "compare_months": None,
-        "month2": None,
-        "year2": None,
-        "loading_message": None
-    }
-
-@traceable
-def modify_payroll_table(state: State):
-    translations_arr = translations.get(state.get("language", "en"), translations["en"])
-    t = {**translations_arr["payroll"], **translations_arr["common"]}
-  
-    month = state.get("month")
-    year = state.get("year", str(datetime.now().year))
-    exclude_rows = state.get("exclude_rows")
-    company_id = state.get("company_id")
-    employee_id = state.get("employee_id")
-    language = state.get("language", "en")
-
-    user_messages = [m for m in state["messages"] if isinstance(m, HumanMessage)]
-    user_query = user_messages[-1].content.lower() if user_messages else ""
-    logger.info(f"[modify_payroll_table] User query: {user_query}, Initial month: {month}, year: {year}, exclude: {exclude_rows}")
-
-    if month and month.strip().startswith("<") and month.strip().endswith(">"):
-        month = None
-    if exclude_rows and exclude_rows.strip().startswith("<") and exclude_rows.strip().endswith(">"):
-        exclude_rows = None
-
-    if not month:
-        current_date = datetime.now()
-        logger.info(f"[modify_payroll_table] Current date: {current_date}")
-        if t.get("current_month_keyword", "current month") in user_query or t.get("this_month_keyword", "this month") in user_query:
-            month = current_date.strftime("%B").lower()
-            year = str(current_date.year)
-        elif t.get("last_month_keyword", "last month") in user_query or t.get("previous_month_keyword", "previous month") in user_query:
-            last_month_date = current_date.replace(day=1) - timedelta(days=1)
-            month = last_month_date.strftime("%B").lower()
-            year = str(last_month_date.year)
-        elif t.get("next_month_keyword", "next month") in user_query:
-            if current_date.month == 12:
-                next_month_date = current_date.replace(year=current_date.year + 1, month=1)
-            else:
-                next_month_date = current_date.replace(month=current_date.month + 1)
-            month = next_month_date.strftime("%B").lower()
-            year = str(next_month_date.year)
-        else:
-            logger.info("[modify_payroll_table] No relative month detected, prompting user")
-            return {
-                "messages": state["messages"] + [AIMessage(content=t.get("specify_month_to_modify", "Please specify which month's payroll data you'd like to modify."))],
-                "action": None,
-                "loading_message": None
-            }
-        logger.info(f"[modify_payroll_table] Inferred month: {month}, year: {year}")
-
-    if not year or not year.strip():
-        logger.info("[modify_payroll_table] Year missing or empty")
-        month_display = t["months"].get(month.lower(), month.capitalize()) if language == "ar" else month.capitalize()
-        return {
-            "messages": state["messages"] + [AIMessage(content=t.get("specify_year", "Please specify the year for {month}'s payroll data.").format(month=month_display))],
-            "action": None,
-            "loading_message": None
-        }
-
-    try:
-        start_date, end_date = get_payroll_period(month, year)
-        logger.info(f"[modify_payroll_table] Calculated payroll period: {start_date} to {end_date}")
-        payroll_data = fetch_employee_payroll_data(company_id, employee_id, start_date, end_date, token=state["token"], language=language)
-        payroll_data["month"] = month
-        payroll_data["year"] = year
-    except ValueError as e:
-        logger.error(f"[modify_payroll_table] ValueError in get_payroll_period: {str(e)}")
-        month_display = t["months"].get(month.lower(), month.capitalize()) if language == "ar" else month.capitalize()
-        error_message = t.get("payroll_error", "Error for {month} {year}: {error}").format(
-            month=month_display, year=year, error=str(e)
-        )
-        return {
-            "messages": state["messages"] + [AIMessage(content=error_message)],
-            "action": None,
-            "loading_message": None
-        }
-
-    if "error" in payroll_data:
-        logger.error(f"[modify_payroll_table] Payroll data error: {payroll_data['error']}")
-        month_display = t["months"].get(month.lower(), month.capitalize()) if language == "ar" else month.capitalize()
-        error_message = t.get("no_payroll_data", "No payroll data found for {month} {year}: {error}\nPlease try a different month or contact support if the issue persists.").format(
-            month=month_display, year=year, error=payroll_data["error"]
-        )
-        return {
-            "messages": state["messages"] + [AIMessage(content=error_message)],
-            "action": None,
-            "loading_message": None
-        }
-
-    if language == "ar":
-        payroll_data["month"] = t["months"].get(month.lower(), month.capitalize())
-
-    table_data = get_payroll_table_data(payroll_data, language, exclude_rows=exclude_rows)
-    payslip_result = payslip_retrieval(state)
-    pdf_widget = payslip_result.get("widget")
-
-    combined_widget = {
-        "widget": {
-            "table_widget": table_data,
-            "pdf_widget": pdf_widget
-        }
-    }
-
     month_display = t["months"].get(month.lower(), month.capitalize()) if language == "ar" else month.capitalize()
-    success_message = t.get("modified_payslip_ready", "Your modified payroll table for {month} {year} is ready.").format(
-        month=month_display, year=year
-    )
+    if state.get("exclusion_requested", False):
+        exclusion_message = t.get("exclusion_not_supported", 
+            "Excluding specific components is not supported. Here is the full payroll breakdown for {month} {year}."
+        ).format(month=month_display, year=year)
+        success_message = exclusion_message
+    else:
+        success_message = t.get("payslip_ready", "Your payroll table for {month} {year} is ready.").format(
+            month=t["months"].get(month.lower(), month.capitalize()) if language == "ar" else month.capitalize(),
+            year=year
+        )
 
     return {
         "messages": state["messages"] + [AIMessage(content=success_message)],
@@ -536,6 +404,7 @@ def modify_payroll_table(state: State):
         "year2": None,
         "loading_message": None
     }
+
     
 @traceable
 def compare_payroll_table(state: State):
@@ -931,7 +800,6 @@ User's query: "{user_query}"
 def route_payroll_action(state: State) -> str:
     valid_actions = [
         "display_payroll_table",
-        "modify_payroll_table",
         "compare_payroll_table",
         "compare_payroll_graph",
         "display_salary_structure",

@@ -923,7 +923,7 @@ def payslip_retrieval(state: State):
     }
     
 @traceable
-def fetch_yearly_payroll_data(company_id: str, employee_id: str, year: int, language: str, token: str) -> dict:
+def fetch_yearly_payroll_data(company_id: str, employee_id: str, year: int, language: str, state: dict,token: str) -> dict:
     headers = {
         'Authorization': f'Bearer {token}'
     }
@@ -1046,7 +1046,7 @@ def yearly_payroll(state: State):
     company_id = state.get("company_id")
     employee_id = state.get("employee_id")
     
-    payroll_data = fetch_yearly_payroll_data(company_id, employee_id, year, language, token=state["token"])
+    payroll_data = fetch_yearly_payroll_data(company_id, employee_id, year, language,state, token=state["token"])
     
     if "error" in payroll_data:
         message = t["yearly_payroll_error"].format(year=year, error=payroll_data["error"])

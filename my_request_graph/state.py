@@ -28,3 +28,6 @@ class State(TypedDict):
     rejoining_date_iso: Optional[str]
     annual_leave_details: Optional[Dict[str, Any]]
     is_error: Optional[bool]
+    client_annualVacationRuleKSA: Optional[Dict[str, Any]]
+    client_uploadFileIfLeaveExceeds: Optional[Dict[str, Any]]
+    client_isRejoiningConfirmationRequired: Optional[bool]

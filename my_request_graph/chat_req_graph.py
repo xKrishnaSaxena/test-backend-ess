@@ -4,6 +4,8 @@ import json
 import requests
 from typing import  Optional, Dict, Any
 from datetime import datetime, timedelta
+import re
+
 
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
 
@@ -23,21 +25,14 @@ from my_request_graph.utils.task_api_utils import (
     post_task_action,
     get_task_approval_data
 )
+from config.translations_config import load_translations
+
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
-LOCALE_DIR = Path(__file__).parent.parent / "locale"
 
 
-def load_translations():
-    translations = {}
-    for locale in os.listdir(LOCALE_DIR):
-        locale_path = LOCALE_DIR / locale / "translations.json"
-        if locale_path.is_file():
-            with open(locale_path, "r", encoding="utf-8") as f:
-                translations[locale] = json.load(f)
-    return translations
 
 translations = load_translations()
 
@@ -231,7 +226,6 @@ def analyzer(state: State) -> State:
         bearer = raw if raw.lower().startswith("bearer ") else f"Bearer {raw}"
 
         try:
-            
             task_data = fetch_task_data(task_id, company_id, language, bearer)
         except Exception as e:
             logger.error(f"Failed to fetch task data: {e}")
@@ -330,7 +324,8 @@ def task_agent(state: State) -> State:
     task_id = state.get("task_id")
     company_id = state.get("company_id")
     language = state.get("language", "en")
-    t = translations.get(language, translations["en"])
+    translations_arr = translations.get(language, translations["en"])
+    t = {**translations_arr["payroll"], **translations_arr["common"], **translations_arr["chat"], **translations_arr["leave"] }
     
     if not task_id or not company_id:
         error_msg = t["provide_task_company_id"]
@@ -497,21 +492,40 @@ def classify_input(step, user_input, state):
     The user said: "{user_input}"
     The language is: {language}
     Based on the step, determine if the user is providing the expected input or asking a question.
-    For each step, the expected input is:
-    - collect_combined_input: 'leaveTypeNumber,DD MM YYYY,DD MM YYYY' (e.g., '1,01 01 2023,05 01 2023')
-    - collect_reason_and_document: 'DD MM YYYY,reason,uploadSegment' (e.g., '06 01 2023,Medical leave,doc123,pdf,doc.pdf' or 'none,Medical leave,none')
-    - collect_annual_leave_details: JSON string from form (e.g., '{{"request_advanced_pay": true, ...}}')
-    - confirm_application: 'yes' or 'no' (or 'نعم'/'لا' for Arabic)
-    Respond with 'expected' if it's the expected input, or 'question' if it's a question.
+
+    Expected inputs by step:
+    - collect_combined_input:
+        • CSV: 'leaveTypeNumber,DD MM YYYY,DD MM YYYY' (e.g., '1,01 01 2023,05 01 2023')
+        • OR JSON object with at least: startDate, endDate, and one of leaveTypeNumber | leaveTypeId | employeeLeaveTypeId.
+          May also include: annualVacationRuleKSA, uploadFileIfLeaveExceeds, isRejoiningConfirmationRequired.
+
+    - collect_reason_and_document:
+        • CSV: 'DD MM YYYY,reason,uploadSegment' (e.g., '06 01 2023,Medical leave,doc123,pdf,doc.pdf' or 'none,Medical leave,none')
+        • OR JSON object:
+          {{
+            "resumptionDate": "DD MM YYYY" | "none",
+            "reason": "text",
+            "documents": [{{"documentId":"...","documentType":"...","thumbnailId":"..."}}]  # optional
+          }}
+
+    - collect_annual_leave_details:
+        JSON object from form (e.g., '{{"annualVacationDetailsKSA": {{...}}, "ticketRequest": {{...}} }}')
+
+    - confirm_application:
+        'yes' or 'no' (or 'نعم'/'لا' for Arabic)
+
+    Reply with EXACTLY one word: expected  OR  question
     """
-    response = llm.invoke([HumanMessage(content=prompt)]).content.strip().lower()
-    logger.info(f"Classification for step '{step}', input '{user_input}': {response}")
-    return response
+    resp = llm.invoke([HumanMessage(content=prompt)]).content.strip().lower()
+    logger.info(f"Classification for step '{step}', input '{user_input}': {resp}")
+    return "expected" if resp.startswith("expected") else "question"
+
 
 def handle_question(step, question, state):
     """Handle user questions about leave policies."""
     language = state.get("language", "en")
-    t = translations.get(language, translations["en"])
+    translations_arr = translations.get(language, translations["en"])
+    t = {**translations_arr["payroll"], **translations_arr["common"], **translations_arr["chat"], **translations_arr["leave"] }
 
     try:
         LEAVE_API_TOKEN = state["token"] if state["token"].lower().startswith("bearer ") else f"Bearer {state['token']}"
@@ -586,7 +600,8 @@ def out_of_scope_agent(state: State) -> State:
     """Handle out-of-scope queries."""
     logger.info("Out-of-scope agent triggered")
     language = state.get("language", "en")
-    t = translations.get(language, translations["en"])
+    translations_arr = translations.get(language, translations["en"])
+    t = {**translations_arr["payroll"], **translations_arr["common"], **translations_arr["chat"], **translations_arr["leave"] }
     out_of_scope_msg = t["out_of_scope"]
     return {
         "messages": state["messages"] + [AIMessage(content=out_of_scope_msg)],
@@ -602,7 +617,8 @@ def cancel_decision_making(state: State) -> State:
     """Handle the cancellation decision-making process."""
     step = state.get("current_step", "start")
     language = state.get("language", "en")
-    t = translations.get(language, translations["en"])
+    translations_arr = translations.get(language, translations["en"])
+    t = {**translations_arr["payroll"], **translations_arr["common"], **translations_arr["chat"], **translations_arr["leave"] }
     logger.info(f"Cancel decision making step: {step}")
 
     if step == "start":
@@ -621,7 +637,7 @@ def cancel_decision_making(state: State) -> State:
                 "type": "reason_input",
                 "title": t["reason_input_title"],
                 "placeholder": t["reason_input_placeholder"],
-                "required": False
+                "required": True
             }
         }
         return {
@@ -688,7 +704,8 @@ def withdraw_decision_making(state: State) -> State:
     """Handle the withdrawal decision-making process."""
     step = state.get("current_step", "start")
     language = state.get("language", "en")
-    t = translations.get(language, translations["en"])
+    translations_arr = translations.get(language, translations["en"])
+    t = {**translations_arr["payroll"], **translations_arr["common"], **translations_arr["chat"], **translations_arr["leave"] }
     logger.info(f"Withdraw decision making step: {step}")
 
     if step == "start":
@@ -769,26 +786,44 @@ def withdraw_decision_making(state: State) -> State:
         "current_step": "collect_response",
         "widget": None 
     }
+
     
 def reinitiate_decision_making(state: State) -> State:
-    # unpack everything we need immediately
     msgs = state["messages"]
     language = state.get("language", "en")
-    t = translations.get(language, translations["en"])
+    translations_arr = translations.get(language, translations["en"])
+    t = {**translations_arr["payroll"], **translations_arr["common"], **translations_arr["chat"], **translations_arr["leave"] }
     raw = state["token"]
     LEAVE_API_TOKEN = raw if raw.lower().startswith("bearer ") else f"Bearer {raw}"
 
-    # ——— Handle the “Apply for leave?” after an overlap error ———
+    # helper: build restart widget + move to error_restart
+    def make_restart(err_msg: str):
+        restart_widget = {
+            "restart": {
+                "type": "confirmation",
+                "title": t.get("apply_leave_again_title", "Try again?"),
+                "message": err_msg or t.get("error_fetching_leave_types", "Error fetching leave types. Please try later."),
+                "options": [
+                    {"label": t.get("yes", "Yes"), "value": "Apply for leave"},
+                    {"label": t.get("no", "No"),   "value": "No"},
+                ]
+            }
+        }
+        return {
+            **state,
+            "messages": msgs + [AIMessage(content=t.get("apply_leave_again_prompt", "Would you like to try applying again?"))],
+            "widget": restart_widget,
+            "current_step": "error_restart",
+            "is_error": False
+        }
+
+    # ——— Handle the “Apply for leave?” after an overlap/any restart error ———
     if state.get("current_step") == "error_restart":
         answer = msgs[-1].content.strip().lower()
         if answer in ["yes", "apply for leave"]:
             try:
                 # 1) fetch leave types
-                types = fetch_leave_types(
-            state["company_id"],
-            state["employee_id"],
-            LEAVE_API_TOKEN
-            )
+                types = fetch_leave_types(state["company_id"], state["employee_id"], LEAVE_API_TOKEN)
                 active = []
                 for lt in types:
                     if not lt.get("isActive"):
@@ -815,16 +850,13 @@ def reinitiate_decision_making(state: State) -> State:
                         "is_error": True
                     }
 
-                # 2) build the START widget
+                # 2) build the START widget (same as start)
                 widget = {
                     "type": "reinitiate_leave_step1",
                     "dropdown": {
                         "type": "dropdown",
                         "title": t["select_leave_type"],
-                        "options": [
-                            {"label": lt["name"], "value": str(lt["idx"])}
-                            for lt in active
-                        ]
+                        "options": [{"label": lt["name"], "value": str(lt["idx"])} for lt in active]
                     },
                     "calendar": {
                         "type": "calendar",
@@ -835,7 +867,6 @@ def reinitiate_decision_making(state: State) -> State:
                     }
                 }
 
-                # 3) return exactly the same structure as STEP: START
                 return {
                     **state,
                     "current_step": "collect_combined_input",
@@ -847,44 +878,32 @@ def reinitiate_decision_making(state: State) -> State:
 
             except Exception as e:
                 logger.error(f"Error re-starting leave flow after overlap: {e}", exc_info=True)
-                return {
-                    **state,
-                    "messages": msgs + [AIMessage(content=t["error_fetching_leave_types"])],
-                    "current_step": "complete",
-                    "is_error": True
-                }
+                # keep user in restart loop instead of hard failing
+                return make_restart(t.get("error_fetching_leave_types", "Error fetching leave types. Please try later."))
         else:
             # user said "no" → end the flow
-            return {
-                **state,
-                "current_step": "complete"
-            }
+            return {**state, "current_step": "complete"}
 
     # Determine current step (default to "start")
     step = state.get("current_step", "start")
     print(step)
+
     ### STEP: START
     if step == "start":
-        
         try:
             # Fetch task data to get approver details
             raw_token = state["token"]
             token = raw_token if raw_token.lower().startswith("bearer ") else f"Bearer {raw_token}"
             task_data = fetch_task_data(state["task_id"], state["company_id"], language, token)
             state["applicationFormId"] = task_data["applicationFormId"]
-            
+
             # Extract approver name and comment
             approver_data = task_data.get("pendingAt", {}).get("assignedBy", {}).get("employee", {})
-            approver_name = approver_data.get("name", {}).get(language, {}).get("fullName", "")
-            if not approver_name:
-                approver_name = approver_data.get("name", {}).get("en", {}).get("fullName", "Unknown")
+            approver_name = approver_data.get("name", {}).get(language, {}).get("fullName", "") or \
+                            approver_data.get("name", {}).get("en", {}).get("fullName", "Unknown")
             approver_comment = task_data.get("pendingAt", {}).get("sendBackComments", "No comments provided")
-            
-            types = fetch_leave_types(
-                state["company_id"],
-                state["employee_id"],
-                LEAVE_API_TOKEN
-            )
+
+            types = fetch_leave_types(state["company_id"], state["employee_id"], LEAVE_API_TOKEN)
             active = []
             for lt in types:
                 if not lt.get("isActive"):
@@ -938,30 +957,15 @@ def reinitiate_decision_making(state: State) -> State:
             }
         except Exception as e:
             logger.error(f"Error in start step: {e}")
-            return {
-                **state,
-                "messages": msgs + [AIMessage(content=t["error_fetching_leave_types"])],
-                "current_step": "complete",
-                "is_error": True
-            }
+            return make_restart(t.get("error_fetching_leave_types", "Error fetching leave types. Please try later."))
 
-    # user_input = msgs[-1].content.strip().lower()
+    # original & lower-cased user input
     raw_input  = msgs[-1].content.strip()
     user_input = raw_input.lower()
-    
+
     if user_input == "cancel":
-        widget = {
-            "type": "card",
-            "title": t["canceled_title"],
-            "details": {"Message": t["canceled_message"]}
-        }
-        return {
-            **state,
-            "messages": msgs + [AIMessage(content=t["leave_canceled"])],
-            "widget": widget,
-            "current_step": "complete",
-            "is_error": False
-        }
+        widget = {"type": "card", "title": t["canceled_title"], "details": {"Message": t["canceled_message"]}}
+        return {**state, "messages": msgs + [AIMessage(content=t["leave_canceled"])], "widget": widget, "current_step": "complete", "is_error": False}
 
     ### STEP: COLLECT COMBINED INPUT (LEAVE TYPE + DATE RANGE)
     if step == "collect_combined_input":
@@ -969,19 +973,60 @@ def reinitiate_decision_making(state: State) -> State:
         if classification == "expected":
             active = state.get("available_leave_types", [])
             try:
-                parts = user_input.split(",")
-                if len(parts) != 3:
-                    raise ValueError("invalid_format")
+                selected = None
+                start_s = None
+                end_s = None
 
-                leave_type_input, start_s, end_s = parts
+                json_payload = None
                 try:
-                    choice = int(leave_type_input)
-                    selected = next(lt for lt in active if lt["idx"] == choice)
+                    json_payload = json.loads(raw_input)
                 except Exception:
-                    raise ValueError("invalid_leave_type")
+                    json_payload = None
 
-                start_dt = datetime.strptime(start_s, "%d %m %Y")
-                end_dt = datetime.strptime(end_s, "%d %m %Y")
+                if isinstance(json_payload, dict):
+                    leave_type_number = json_payload.get("leaveTypeNumber")
+                    start_s = (json_payload.get("startDate") or "").strip()
+                    end_s   = (json_payload.get("endDate")   or "").strip()
+                    if not start_s or not end_s:
+                        raise ValueError("invalid_format")
+
+                    if leave_type_number is not None:
+                        try:
+                            choice = int(str(leave_type_number))
+                            selected = next(lt for lt in active if lt["idx"] == choice)
+                        except Exception:
+                            selected = None
+
+                    if selected is None:
+                        emp_lt_id = json_payload.get("employeeLeaveTypeId")
+                        lt_id     = json_payload.get("leaveTypeId")
+                        if emp_lt_id:
+                            selected = next((lt for lt in active if lt["employeeLeaveTypeId"] == emp_lt_id), None)
+                        if selected is None and lt_id:
+                            selected = next((lt for lt in active if lt["leaveTypeId"] == lt_id), None)
+
+                    if selected is None:
+                        raise ValueError("invalid_leave_type")
+
+                    # client hints for downstream
+                    state["client_annualVacationRuleKSA"]            = json_payload.get("annualVacationRuleKSA")
+                    state["client_uploadFileIfLeaveExceeds"]         = json_payload.get("uploadFileIfLeaveExceeds")
+                    state["client_isRejoiningConfirmationRequired"]  = json_payload.get("isRejoiningConfirmationRequired")
+
+                else:
+                    parts = user_input.split(",")
+                    if len(parts) != 3:
+                        raise ValueError("invalid_format")
+                    leave_type_input, start_s, end_s = parts
+                    try:
+                        choice = int(leave_type_input)
+                        selected = next(lt for lt in active if lt["idx"] == choice)
+                    except Exception:
+                        raise ValueError("invalid_leave_type")
+
+                # parse dates
+                start_dt = datetime.strptime(start_s.strip(), "%d %m %Y")
+                end_dt   = datetime.strptime(end_s.strip(),   "%d %m %Y")
                 if end_dt < start_dt:
                     raise ValueError("end_date_before_start")
 
@@ -989,25 +1034,53 @@ def reinitiate_decision_making(state: State) -> State:
                 default_resumption_date = default_rj_dt.strftime("%d %m %Y")
 
                 start_iso = start_dt.strftime("%Y-%m-%dT00:00:00.00")
-                end_iso = end_dt.strftime("%Y-%m-%dT00:00:00.00")
+                end_iso   = end_dt.strftime("%Y-%m-%dT00:00:00.00")
+
+                # API calls
                 cal = fetch_calendar(
-                state["company_id"],
-                state["employee_id"],
-                selected["employeeLeaveTypeId"],
-                start_iso,
-                end_iso,
-                LEAVE_API_TOKEN
+                    state["company_id"],
+                    state["employee_id"],
+                    selected["employeeLeaveTypeId"],
+                    start_iso,
+                    end_iso,
+                    LEAVE_API_TOKEN
                 )
                 res = fetch_restriction(
-                state["company_id"],
-                state["employee_id"],
-                selected["leaveTypeId"],
-                start_iso,
-                end_iso,
-                LEAVE_API_TOKEN
+                    state["company_id"],
+                    state["employee_id"],
+                    selected["leaveTypeId"],
+                    start_iso,
+                    end_iso,
+                    LEAVE_API_TOKEN
                 )
-                applied_days = sum(1 for e in cal if e["isConsideredLeave"])
-                table_data = format_calendar(cal, t)
+
+                applied_days = sum(1 for e in cal if e.get("isConsideredLeave"))
+                _ = format_calendar(cal, t)
+
+                # server restrictions with client fallbacks
+                restrictions = (res or {}).get("employeeLeaveRestrictions", {}) or {}
+
+                # isRejoiningConfirmationRequired (server-first, fallback to client hint)
+                is_rejoin_required = restrictions.get("isRejoiningConfirmationRequired")
+                if is_rejoin_required is None:
+                    is_rejoin_required = bool(state.get("client_isRejoiningConfirmationRequired", False))
+                is_rejoin_required = bool(is_rejoin_required)
+
+                # uploadFileIfLeaveExceeds (server-first, fallback to client hint)
+                upload_rule = restrictions.get("uploadFileIfLeaveExceeds")
+                if upload_rule is None:
+                    client_upload = state.get("client_uploadFileIfLeaveExceeds")
+                    if isinstance(client_upload, dict):
+                        upload_rule = {
+                            "isAllowed": bool(client_upload.get("isAllowed", False)),
+                            "limit": client_upload.get("limit", 0)
+                        }
+                    else:
+                        upload_rule = {"isAllowed": False, "limit": 0}
+
+                # *** PROPER VALIDATION: require upload only if allowed AND applied_days > limit ***
+                limit = int(upload_rule.get("limit", 0) or 0)
+                requires_upload = bool(upload_rule.get("isAllowed", False)) and int(applied_days) > limit
 
                 state_update = {
                     "selected_leave_type": selected,
@@ -1015,13 +1088,11 @@ def reinitiate_decision_making(state: State) -> State:
                     "end_date": end_iso,
                     "calendar_data": cal,
                     "restriction_data": res,
-                    "applied_days": applied_days
+                    "applied_days": applied_days,
+                    "is_rejoin_required": is_rejoin_required,
+                    "requires_upload": requires_upload,
+                    "upload_limit": limit
                 }
-
-                restrictions = res.get("employeeLeaveRestrictions", {})
-                is_rejoin_required = restrictions.get("isRejoiningConfirmationRequired", False)
-                upload_rule = restrictions.get("uploadFileIfLeaveExceeds", {})
-                requires_upload = upload_rule.get("isAllowed", False)
 
                 widget = {
                     "type": "reinitiate_leave_step2",
@@ -1029,6 +1100,8 @@ def reinitiate_decision_making(state: State) -> State:
                     "accept": [".pdf", ".jpg", ".png"],
                     "isRejoiningConfirmationRequired": is_rejoin_required,
                     "uploadFileIfLeaveExceeds": requires_upload,
+                    "uploadLimit": limit,
+                    "appliedDays": applied_days,
                     "defaultResumptionDate": default_resumption_date,
                     "selected_leave_type": selected,
                 }
@@ -1041,46 +1114,102 @@ def reinitiate_decision_making(state: State) -> State:
                     "current_step": "collect_reason_and_document",
                     "is_error": False
                 }
+
             except ValueError as e:
                 error_key = e.args[0]
                 error_msg = t.get(error_key, str(e))
-                return {
-                    **state,
-                    "messages": msgs + [AIMessage(content=error_msg)],
-                    "is_error": False
-                }
+                return {**state, "messages": msgs + [AIMessage(content=error_msg)], "is_error": False}
             except Exception as e:
-                logger.error(f"Error in collect_combined_input: {e}")
-                return {
-                    **state,
-                    "messages": msgs + [AIMessage(content=t["error_processing_selection"])],
-                    "is_error": False
-                }
+                logger.error(f"Error in collect_combined_input: {e}", exc_info=True)
+                return {**state, "messages": msgs + [AIMessage(content=t["error_processing_selection"])], "is_error": False}
         elif classification == "question":
             answer = handle_question(step, user_input, state)
-            return {
-                **state,
-                "messages": msgs + [AIMessage(content=f"{answer} {t['select_leave_prompt']}")],
-                "is_error": False
-            }
+            return {**state, "messages": msgs + [AIMessage(content=f"{answer} {t['select_leave_prompt']}")], "is_error": False}
 
     ### STEP: COLLECT REASON AND DOCUMENT
     if step == "collect_reason_and_document":
         classification = classify_input(step, user_input, state)
         if classification == "expected":
             try:
-                parts = user_input.split(',', 2)
-                if len(parts) < 3:
-                    raise ValueError("invalid_reason_format")
+            
+                resump_in = None
+                reason = None
+                documents = None
 
-                resump_in, reason, upload_part = parts
-                resump_in = resump_in.strip()
-                reason = reason.strip()
-                upload_part = upload_part.strip()
+                json_payload = None
+                try:
+                    json_payload = json.loads(raw_input)
+                except Exception:
+                    json_payload = None
 
-                state["reason"] = reason
+                if isinstance(json_payload, dict):
+                    resump_in = (json_payload.get("resumptionDate") or "").strip() or "none"
+                    reason = (json_payload.get("reason") or "").strip()
+                    docs_in = json_payload.get("documents")
+                    if isinstance(docs_in, list):
+                        documents = []
+                        for d in docs_in:
+                            if not isinstance(d, dict):
+                                continue
+                            doc_id = (d.get("documentId") or "").strip()
+                            doc_type = (d.get("documentType") or "").strip()
+                            thumbnail_id = (d.get("thumbnailId") or "").strip()
+                            if doc_id and doc_type and thumbnail_id:
+                                documents.append({
+                                    "documentId": doc_id,
+                                    "documentType": doc_type,
+                                    "thumbnailId": thumbnail_id
+                                })
+                    else:
+                        documents = []
+                else:
+                    # CSV path: split FIRST TWO UNESCAPED commas => resumption, reason, upload
+                    parts = re.split(r'(?<!\\),', raw_input, maxsplit=2)
+                    if len(parts) < 3:
+                        raise ValueError("invalid_reason_format")
+                    resump_in = parts[0].strip()
+                    # unescape '\,' in reason
+                    reason = parts[1].strip().replace("\\,", ",")
+                    upload_part = parts[2].strip()
 
-                if resump_in == "none":
+                    # Parse upload segment(s)
+                    if upload_part.lower() == "none":
+                        documents = []
+                    elif "|" in upload_part or ";" in upload_part:
+                        # Multi-doc: id|type|thumb;id2|type2|thumb2
+                        documents = []
+                        for seg in [s for s in upload_part.split(";") if s.strip()]:
+                            triplet = [p.strip() for p in seg.split("|")]
+                            if len(triplet) != 3 or not all(triplet):
+                                raise ValueError("invalid_upload_segment")
+                            doc_id, doc_type, thumbnail_id = triplet
+                            documents.append({
+                                "documentId": doc_id,
+                                "documentType": doc_type,
+                                "thumbnailId": thumbnail_id
+                            })
+                    else:
+                        # Legacy single: id,type,thumb
+                        parts3 = [p.strip() for p in upload_part.split(",")]
+                        if len(parts3) != 3 or not all(parts3):
+                            raise ValueError("invalid_upload_segment")
+                        doc_id, doc_type, thumbnail_id = parts3
+                        documents = [{
+                            "documentId": doc_id,
+                            "documentType": doc_type,
+                            "thumbnailId": thumbnail_id
+                        }]
+
+                # ---- validations & state updates ----
+                if not isinstance(reason, str) or not reason.strip():
+                    raise ValueError("reason_required")
+
+                state["reason"] = reason.strip()
+
+                # Resumption date
+                if resump_in.lower() == "none":
+                    if bool(state.get("is_rejoin_required", False)):
+                        raise ValueError("resumption_required")
                     end_dt = datetime.fromisoformat(state["end_date"])
                     rj_dt = end_dt + timedelta(days=1)
                 else:
@@ -1088,32 +1217,27 @@ def reinitiate_decision_making(state: State) -> State:
                         rj_dt = datetime.strptime(resump_in, "%d %m %Y")
                     except ValueError:
                         raise ValueError("invalid_resumption_date")
-
                 state["rejoining_date_iso"] = rj_dt.strftime("%Y-%m-%dT00:00:00.00")
 
-                if upload_part == "none":
-                    state["documents"] = []
-                else:
-                    doc_parts = upload_part.split(',')
-                    if len(doc_parts) != 3:
-                        raise ValueError("invalid_upload_segment")
-                    doc_id, doc_type, thumbnail_id = [p.strip() for p in doc_parts]
-                    state["documents"] = [{
-                        "documentId": doc_id,
-                        "documentType": doc_type,
-                        "thumbnailId": thumbnail_id
-                    }]
+                # Document requirement
+                if not isinstance(documents, list):
+                    documents = []
+                if not documents and bool(state.get("requires_upload", False)):
+                    raise ValueError("document_required")
+                state["documents"] = documents
 
+                # Build preview / next step
                 sd = datetime.fromisoformat(state["start_date"])
                 ed = datetime.fromisoformat(state["end_date"])
                 ad = datetime.now()
-                rj = rj_dt
 
-                def fmt(d):
-                    return d.strftime("%d %m %Y")
+                def fmt(d): return d.strftime("%d %m %Y")
 
-                # Check if it's Annual Leave to proceed to new step
                 if state["selected_leave_type"]["leaveTypeName"]["en"]["name"].lower() == "annual leave":
+                    restrictions_obj = (state.get("restriction_data") or {}).get("employeeLeaveRestrictions") or {}
+                    rule_from_server = restrictions_obj.get("annualVacationRuleKSA")
+                    rule_ksa = rule_from_server if rule_from_server is not None else state.get("client_annualVacationRuleKSA")
+
                     widget = {
                         "type": "reinitiate_leave_step3",
                         "title": t["annual_leave_details_title"],
@@ -1123,68 +1247,26 @@ def reinitiate_decision_making(state: State) -> State:
                                 "label": t["request_advanced_pay"],
                                 "name": "request_advanced_pay",
                                 "required": state["applied_days"] >= 5,
-                                "value": f"{datetime.fromisoformat(state['start_date']).strftime('%d %m %Y')} - {datetime.fromisoformat(state['end_date']).strftime('%d %m %Y')}",
+                                "value": f"{fmt(sd)} - {fmt(ed)}",
                                 "note": t["advanced_pay_note"] if state["applied_days"] >= 5 else None
                             },
-                            {
-                                "type": "date",
-                                "label": t["advanced_pay_start"],
-                                "name": "advanced_pay_start",
-                                "conditional": "request_advanced_pay"
-                            },
-                            {
-                                "type": "date",
-                                "label": t["advanced_pay_end"],
-                                "name": "advanced_pay_end",
-                                "conditional": "request_advanced_pay"
-                            },
-                            {
-                                "type": "checkbox",
-                                "label": t["request_air_ticket"],
-                                "name": "request_air_ticket",
-                                "required": False
-                            },
+                            {"type": "date", "label": t["advanced_pay_start"], "name": "advanced_pay_start", "conditional": "request_advanced_pay"},
+                            {"type": "date", "label": t["advanced_pay_end"],   "name": "advanced_pay_end",   "conditional": "request_advanced_pay"},
+                            {"type": "checkbox", "label": t["request_air_ticket"], "name": "request_air_ticket", "required": False},
                             {
                                 "type": "dropdown",
                                 "label": t["trip_type"],
                                 "name": "trip_type",
-                                "options": [
-                                    {"label": t["one_way"], "value": "1"},
-                                    {"label": t["round_trip"], "value": "2"}
-                                ],
+                                "options": [{"label": t["one_way"], "value": "1"}, {"label": t["round_trip"], "value": "2"}],
                                 "conditional": "request_air_ticket"
                             },
-                            {
-                                "type": "date",
-                                "label": t["departure_date"],
-                                "name": "departure_date",
-                                "conditional": "request_air_ticket"
-                            },
-                            {
-                                "type": "date",
-                                "label": t["return_date"],
-                                "name": "return_date",
-                                "conditional": "request_air_ticket and trip_type == '2'"
-                            },
-                            {
-                                "type": "checkbox",
-                                "label": t["request_visa"],
-                                "name": "request_visa",
-                                "required": False
-                            },
-                            {
-                                "type": "date",
-                                "label": t["visa_start"],
-                                "name": "visa_start",
-                                "conditional": "request_visa"
-                            },
-                            {
-                                "type": "date",
-                                "label": t["visa_end"],
-                                "name": "visa_end",
-                                "conditional": "request_visa"
-                            }
-                        ]
+                            {"type": "date", "label": t["departure_date"], "name": "departure_date", "conditional": "request_air_ticket"},
+                            {"type": "date", "label": t["return_date"],    "name": "return_date",    "conditional": "request_air_ticket and trip_type == '2'"},
+                            {"type": "checkbox", "label": t["request_visa"], "name": "request_visa", "required": False},
+                            {"type": "date", "label": t["visa_start"], "name": "visa_start", "conditional": "request_visa"},
+                            {"type": "date", "label": t["visa_end"],   "name": "visa_end",   "conditional": "request_visa"},
+                        ],
+                        "annualVacationRuleKSA": rule_ksa
                     }
                     return {
                         **state,
@@ -1198,26 +1280,19 @@ def reinitiate_decision_making(state: State) -> State:
                         t["leave_type"]: state["selected_leave_type"]["name"],
                         t["leave_period"]: f"{fmt(sd)} - {fmt(ed)}",
                         t["applied_on"]: fmt(ad),
-                        t["rejoin_on"]: fmt(rj),
+                        t["rejoin_on"]: fmt(rj_dt),
                         t["reason"]: state["reason"]
                     }
-                    if state["documents"]:
-                        details[t["document"]] = state["documents"][0]["thumbnailId"]
+                    if state.get("documents"):
+                        details[t["document"]] = ", ".join(d["thumbnailId"] for d in state["documents"])
 
                     widget = {
                         "type": "reinitiate_leave_step4",
-                        "card": {
-                            "type": "card",
-                            "title": t["leave_details"],
-                            "details": details
-                        },
+                        "card": {"type": "card", "title": t["leave_details"], "details": details},
                         "confirmation": {
                             "type": "confirmation",
                             "title": t["confirm_application"],
-                            "options": [
-                                {"label": t["yes"], "value": "yes"},
-                                {"label": t["no"], "value": "no"}
-                            ]
+                            "options": [{"label": t["yes"], "value": "yes"}, {"label": t["no"], "value": "no"}]
                         }
                     }
                     return {
@@ -1227,63 +1302,49 @@ def reinitiate_decision_making(state: State) -> State:
                         "current_step": "confirm_application",
                         "is_error": False
                     }
+
             except ValueError as e:
-                error_key = e.args[0]
-                error_msg = t.get(error_key, str(e))
-                return {
-                    **state,
-                    "messages": msgs + [AIMessage(content=error_msg)],
-                    "is_error": False
-                }
+                key = e.args[0]
+                if key == "invalid_upload_segment":
+                    msg = "Invalid upload segment. Send 'none', a single 'docId,ext,filename', or multiple 'docId|ext|filename;docId2|ext2|filename2'."
+                else:
+                    msg = t.get(key, "Please check your inputs and try again.")
+                return {**state, "messages": msgs + [AIMessage(content=msg)], "is_error": False}
             except Exception as e:
-                logger.error(f"Error in collect_reason_and_document: {e}")
-                return {
-                    **state,
-                    "messages": msgs + [AIMessage(content=t["fallback_error"])],
-                    "is_error": True
-                }
+                logger.error(f"Error in collect_reason_and_document: {e}", exc_info=True)
+                return {**state, "messages": msgs + [AIMessage(content=t['fallback_error'])], "is_error": True}
         elif classification == "question":
             answer = handle_question(step, user_input, state)
-            return {
-                **state,
-                "messages": msgs + [AIMessage(content=f"{answer} {t['reason_document_prompt']}")],
-                "is_error": False
-            }
+            return {**state, "messages": msgs + [AIMessage(content=f"{answer} {t['reason_document_prompt']}")], "is_error": False}
 
-### STEP: COLLECT ANNUAL LEAVE DETAILS
+    ### STEP: COLLECT ANNUAL LEAVE DETAILS
     if step == "collect_annual_leave_details":
         classification = classify_input(step, user_input, state)
         if classification == "expected":
             try:
-                # 1. Parse the incoming JSON data from the form
-                # form_data = json.loads(user_input)
                 form_data = json.loads(raw_input)
-                state["annual_leave_details"] = form_data  # Store the full details
+                state["annual_leave_details"] = form_data
 
-                # 2. Extract key flags and nested objects for easier access
                 annual_details = form_data.get("annualVacationDetailsKSA", {})
                 is_adv_pay = annual_details.get("isAdvancePayRequested", False)
-                is_ticket = annual_details.get("isAirTicketRequested", False)
-                is_visa = annual_details.get("isVisaRequested", False)
-                
-                advance_pay = form_data.get("advancePay", {}) if is_adv_pay else {}
-                ticket_request = form_data.get("ticketRequest", {}) if is_ticket else {}
-                visa_request = form_data.get("visaRequest", {}) if is_visa else {}
+                is_ticket  = annual_details.get("isAirTicketRequested", False)
+                is_visa    = annual_details.get("isVisaRequested", False)
 
-                # 3. Prepare formatting functions and base dates
+                advance_pay    = form_data.get("advancePay", {}) if is_adv_pay else {}
+                ticket_request = form_data.get("ticketRequest", {}) if is_ticket else {}
+                visa_request   = form_data.get("visaRequest", {}) if is_visa else {}
+
                 sd = datetime.fromisoformat(state["start_date"])
                 ed = datetime.fromisoformat(state["end_date"])
                 ad = datetime.now()
                 rj = datetime.fromisoformat(state["rejoining_date_iso"])
-                
+
                 def fmt(d): return d.strftime("%d %m %Y")
                 def fmt_detailed(d_str):
-                    # Helper to parse ISO strings and format them nicely, ignoring time
                     if not d_str: return ""
                     dt_obj = datetime.fromisoformat(d_str.split('T')[0])
                     return dt_obj.strftime("%a, %d %b, %Y")
 
-                # 4. Build the main details dictionary for the top-level card
                 main_details = {
                     t["leave_type"]: state["selected_leave_type"]["name"],
                     t["leave_period"]: f"{fmt(sd)} - {fmt(ed)}",
@@ -1291,98 +1352,71 @@ def reinitiate_decision_making(state: State) -> State:
                     t["rejoin_on"]: fmt(rj),
                     t["reason"]: state["reason"],
                 }
-                
                 if state.get("documents"):
                     main_details[t["document"]] = state["documents"][0]["thumbnailId"]
-                
-                # Add summary lines to main_details if applicable
+
                 if is_adv_pay:
                     main_details[t.get("advanced_pay", "Advanced Pay")] = t.get("requested", "Requested")
                 if is_ticket:
                     trip_type_code = ticket_request.get("employeeTicket", {}).get("tripType", "1")
-                    trip_type = t.get("round_trip", "Round Trip") if trip_type_code == "2" else t.get("one_way", "One Way")
-                    main_details[t.get("air_ticket", "Air Ticket")] = trip_type
+                    main_details[t.get("air_ticket", "Air Ticket")] = t.get("round_trip", "Round Trip") if trip_type_code == "2" else t.get("one_way", "One Way")
                 if is_visa:
-                    visa_type = t.get("Multi Exit Re-Entry", "Multi Exit Re-Entry") if visa_request.get("employeeVisaDetails", {}).get("isMultiExitReEntry") else t.get("Single Entry", "Single Entry")
+                    is_multi = visa_request.get("employeeVisaDetails", {}).get("isMultiExitReEntry")
+                    visa_type = t.get("Multi Exit Re-Entry", "Multi Exit Re-Entry") if is_multi else t.get("Single Entry", "Single Entry")
                     main_details[t.get("visa", "Visa")] = visa_type
 
-                # 5. Create the base structure for the widget card
-                card_structure = {
-                    "type": "card",
-                    "title": t["leave_details"],
-                    "details": main_details
-                }
+                card = {"type": "card", "title": t["leave_details"], "details": main_details}
 
-                # 6. Conditionally build and attach the "Advanced Pay" section
                 if is_adv_pay and advance_pay:
-                    adv_pay_details = {
+                    card[t.get("advanced_pay", "Advanced Pay")] = {
                         t.get("advanced_pay_start", "Advanced Pay Start Date"): fmt_detailed(advance_pay.get("startDate")),
-                        t.get("advanced_pay_end", "Advanced Pay End Date"): fmt_detailed(advance_pay.get("endDate"))
+                        t.get("advanced_pay_end", "Advanced Pay End Date"):   fmt_detailed(advance_pay.get("endDate")),
                     }
-                    card_structure[t.get("advanced_pay", "Advanced Pay")] = adv_pay_details
 
-                # 7. Conditionally build and attach the "Air Ticket" section
                 if is_ticket and ticket_request:
                     emp_ticket = ticket_request.get("employeeTicket", {})
                     trip_type_code = emp_ticket.get("tripType", "1")
                     trip_type_label = t.get("round_trip", "Round Trip") if trip_type_code == "2" else t.get("one_way", "One Way")
-                    
                     air_ticket_details = { t.get("trip_type", "Trip Type"): trip_type_label }
-                    
-                    # FIXED: Handle both one-way and round-trip cases properly
-                    if trip_type_code == "2":
-                        trip_details = emp_ticket.get("roundTrip", {})
-                    else:  # trip_type_code == "1" (one-way)
-                        trip_details = emp_ticket.get("oneWayTrip", {})
-                    
+
+                    trip_details = emp_ticket.get("roundTrip", {}) if trip_type_code == "2" else emp_ticket.get("oneWayTrip", {})
                     if trip_details:
                         air_ticket_details[t.get("departure_date", "Departure Date")] = fmt_detailed(trip_details.get("departureDate"))
                         if trip_type_code == "2":
                             air_ticket_details[t.get("return_date", "Return Date")] = fmt_detailed(trip_details.get("returnDate"))
-                        
-                        # These will now work for both one-way and round-trip
                         air_ticket_details[t.get("departure_station", "Departure Station")] = trip_details.get("origin", "")
-                        air_ticket_details[t.get("arrival_station", "Arrival Station")] = trip_details.get("destination", "")
+                        air_ticket_details[t.get("arrival_station", "Arrival Station")]     = trip_details.get("destination", "")
 
                     dependents = ticket_request.get("dependentInformations", [])
                     if dependents:
                         air_ticket_details[t.get("dependents", "Dependents")] = f"{len(dependents)} dependent(s) included"
 
-                    card_structure[t.get("air_ticket", "Air Ticket")] = air_ticket_details
+                    card[t.get("air_ticket", "Air Ticket")] = air_ticket_details
 
-                # 8. Conditionally build and attach the "Visa" section
                 if is_visa and visa_request:
                     emp_visa = visa_request.get("employeeVisaDetails", {})
                     visa_dates = emp_visa.get("visaDates", {})
-                    is_multi = emp_visa.get("isMultiExitReEntry", False)
+                    is_multi   = emp_visa.get("isMultiExitReEntry", False)
                     visa_type_label = t.get("Multi Exit Re-Entry", "Multi Exit Re-Entry") if is_multi else t.get("Single Entry", "Single Entry")
-                    
                     visa_details = {
                         t.get("visa_type", "Visa Type"): visa_type_label,
-                        t.get("exit_date", "Exit Date"): fmt_detailed(visa_dates.get("startDate")),
+                        t.get("exit_date", "Exit Date"):   fmt_detailed(visa_dates.get("startDate")),
                         t.get("entry_date", "Entry Date"): fmt_detailed(visa_dates.get("endDate")),
                     }
-
                     dependents = visa_request.get("dependentInformations", [])
                     if dependents:
                         visa_details[t.get("dependents", "Dependents")] = f"{len(dependents)} dependent(s) included"
-                    
-                    card_structure[t.get("visa", "Visa")] = visa_details
+                    card[t.get("visa", "Visa")] = visa_details
 
-                # 9. Assemble the final widget with the rich card and confirmation
                 widget = {
                     "type": "reinitiate_leave_step4",
-                    "card": card_structure,
+                    "card": card,
                     "confirmation": {
                         "type": "confirmation",
                         "title": t["confirm_application"],
-                        "options": [
-                            {"label": t["yes"], "value": "yes"},
-                            {"label": t["no"], "value": "no"}
-                        ]
+                        "options": [{"label": t["yes"], "value": "yes"}, {"label": t["no"], "value": "no"}]
                     }
                 }
-                
                 return {
                     **state,
                     "messages": msgs + [AIMessage(content=t["confirm_prompt"])],
@@ -1390,23 +1424,14 @@ def reinitiate_decision_making(state: State) -> State:
                     "current_step": "confirm_application",
                     "is_error": False
                 }
-
             except Exception as e:
                 logger.error(f"Error in collect_annual_leave_details: {e}", exc_info=True)
-                return {
-                    **state,
-                    "messages": msgs + [AIMessage(content=t["error_processing_annual_details"])],
-                    "is_error": False
-                }
+                return {**state, "messages": msgs + [AIMessage(content=t["error_processing_annual_details"])], "is_error": False}
         elif classification == "question":
             answer = handle_question(step, user_input, state)
-            return {
-                **state,
-                "messages": msgs + [AIMessage(content=f"{answer} {t['annual_leave_details_prompt']}")],
-                "is_error": False
-            }
+            return {**state, "messages": msgs + [AIMessage(content=f"{answer} {t['annual_leave_details_prompt']}")], "is_error": False}
 
-### STEP: CONFIRM APPLICATION
+    ### STEP: CONFIRM APPLICATION
     if step == "confirm_application":
         classification = classify_input(step, user_input, state)
         if classification == "expected":
@@ -1423,15 +1448,12 @@ def reinitiate_decision_making(state: State) -> State:
                         "leavePeriod": {"startDate": state["start_date"], "endDate": state["end_date"]},
                         "leaveDetails": {
                             "unitOfLeave": 1,
-                            "dayLeaveDetails": [
-                                {
-                                    "date": (sd + timedelta(days=i)).strftime("%Y-%m-%dT00:00:00"),
-                                    "dayType": 1,
-                                    "daySessionDetails": {"daySessionType": 2},
-                                    "isConsideredLeave": True
-                                }
-                                for i in range((ed - sd).days + 1)
-                            ]
+                            "dayLeaveDetails": [{
+                                "date": (sd + timedelta(days=i)).strftime("%Y-%m-%dT00:00:00"),
+                                "dayType": 1,
+                                "daySessionDetails": {"daySessionType": 2},
+                                "isConsideredLeave": True
+                            } for i in range((ed - sd).days + 1)]
                         },
                         "documents": state.get("documents", []),
                         "applicationDate": ad.strftime("%Y-%m-%dT00:00:00.00"),
@@ -1439,65 +1461,44 @@ def reinitiate_decision_making(state: State) -> State:
                     }
 
                     if state["selected_leave_type"]["leaveTypeName"]["en"]["name"].lower() == "annual leave":
-                        record_type = "annualLeaveRecord"
-                        
                         annual_details_from_state = state["annual_leave_details"]
                         ksa_details = annual_details_from_state.get("annualVacationDetailsKSA", {})
-                        
-                        # Get the original ticket request
                         original_ticket_request = annual_details_from_state.get("ticketRequest")
                         corrected_ticket_request = None
-                        
                         if original_ticket_request and ksa_details.get("isAirTicketRequested"):
                             corrected_ticket_request = original_ticket_request.copy()
-                            
                             if "employeeTicket" in corrected_ticket_request:
                                 emp_ticket = corrected_ticket_request["employeeTicket"]
-                                
                                 if emp_ticket.get("oneWayTrip"):
                                     one_way = emp_ticket["oneWayTrip"]
                                     if "origin" in one_way and "destination" in one_way:
                                         one_way["departure"] = one_way.pop("origin")
                                         one_way["arrival"] = one_way.pop("destination")
-                                
-                            
                             if "dependentInformations" in corrected_ticket_request:
                                 for dependent in corrected_ticket_request["dependentInformations"]:
-                                    if "ticketDetails" in dependent:
-                                        ticket_details = dependent["ticketDetails"]
-                                        
-                                        if ticket_details.get("oneWayTrip"):
-                                            one_way = ticket_details["oneWayTrip"]
-                                            if "origin" in one_way and "destination" in one_way:
-                                                one_way["departure"] = one_way.pop("origin")
-                                                one_way["arrival"] = one_way.pop("destination")
-                                        
-                        
+                                    if "ticketDetails" in dependent and dependent["ticketDetails"].get("oneWayTrip"):
+                                        one_way = dependent["ticketDetails"]["oneWayTrip"]
+                                        if "origin" in one_way and "destination" in one_way:
+                                            one_way["departure"] = one_way.pop("origin")
+                                            one_way["arrival"] = one_way.pop("destination")
+
                         payload = {
                             **base_payload,
                             "annualVacationDetailsKSA": {
                                 "isAdvancePayRequested": ksa_details.get("isAdvancePayRequested", False),
-                                "isAirTicketRequested": ksa_details.get("isAirTicketRequested", False),
-                                "isVisaRequested": ksa_details.get("isVisaRequested", False)
+                                "isAirTicketRequested":   ksa_details.get("isAirTicketRequested", False),
+                                "isVisaRequested":        ksa_details.get("isVisaRequested", False)
                             },
-                            "advancePay": annual_details_from_state.get("advancePay") if ksa_details.get("isAdvancePayRequested") else None,
+                            "advancePay":  annual_details_from_state.get("advancePay") if ksa_details.get("isAdvancePayRequested") else None,
                             "ticketRequest": corrected_ticket_request,
-                            "visaRequest": annual_details_from_state.get("visaRequest")
+                            "visaRequest":  annual_details_from_state.get("visaRequest")
                         }
                     else:
-                        record_type = "grantLeaveRecord"
                         payload = base_payload
 
-                    # 1) get the existing applicationFormId
                     application_id = state["applicationFormId"]
+                    is_annual = (state["selected_leave_type"]["leaveTypeName"]["en"]["name"].lower() == "annual leave")
 
-                    # 2) check leave type
-                    is_annual = (
-                        state["selected_leave_type"]["leaveTypeName"]["en"]["name"].lower()
-                        == "annual leave"
-                        )
-                    
-                    # 3) Put api to update leave
                     status, result = submit_leave_application(
                         state["company_id"],
                         state["employee_id"],
@@ -1505,9 +1506,9 @@ def reinitiate_decision_making(state: State) -> State:
                         application_id,
                         payload,
                         LEAVE_API_TOKEN,
-                        is_annual=is_annual,    
-                        )
-                    
+                        is_annual=is_annual
+                    )
+
                     if status >= 400:
                         msg = result.get("error", {}).get("message", t["error_submitting"])
                         raise Exception(msg)
@@ -1536,13 +1537,7 @@ def reinitiate_decision_making(state: State) -> State:
                             }
                         }
                     }
-                    return {
-                        **state,
-                        "messages": msgs + [AIMessage(content=t["await_approval"])],
-                        "widget": widget,
-                        "current_step": "complete",
-                        "is_error": False
-                    }
+                    return {**state, "messages": msgs + [AIMessage(content=t["await_approval"])], "widget": widget, "current_step": "complete", "is_error": False}
                 except Exception as e:
                     restartwidget = {
                         "restart": {
@@ -1554,47 +1549,18 @@ def reinitiate_decision_making(state: State) -> State:
                         }
                     }
                     logger.error(f"Error submitting leave: {e}", exc_info=True)
-                    return {
-                        **state,
-                        "messages": msgs + [AIMessage(content=f"{str(e)}")],
-                        "widget": restartwidget,
-                        "current_step": "error_restart",
-                        "is_error": False
-                    }
+                    return {**state, "messages": msgs + [AIMessage(content=f"{str(e)}")], "widget": restartwidget, "current_step": "error_restart", "is_error": False}
             elif any(word in user_input.lower() for word in no_responses):
-                widget = {
-                    "type": "card",
-                    "title": t["canceled_title"],
-                    "details": {"Message": t["canceled_message"]}
-                }
-                return {
-                    **state,
-                    "messages": msgs + [AIMessage(content=t["leave_aborted"])],
-                    "current_step": "complete",
-                    "widget": widget,
-                    "is_error": False
-                }
+                widget = {"type": "card", "title": t["canceled_title"], "details": {"Message": t["canceled_message"]}}
+                return {**state, "messages": msgs + [AIMessage(content=t["leave_aborted"])], "current_step": "complete", "widget": widget, "is_error": False}
             else:
-                return {
-                    **state,
-                    "messages": msgs + [AIMessage(content=t["invalid_confirmation"])],
-                    "is_error": False
-                }
+                return {**state, "messages": msgs + [AIMessage(content=t["invalid_confirmation"])], "is_error": False}
         elif classification == "question":
             answer = handle_question(step, user_input, state)
-            return {
-                **state,
-                "messages": msgs + [AIMessage(content=f"{answer} {t['confirm_prompt']}")],
-                "is_error": False
-            }
+            return {**state, "messages": msgs + [AIMessage(content=f"{answer} {t['confirm_prompt']}")], "is_error": False}
 
     ### FALLBACK
-    return {
-        **state,
-        "messages": msgs + [AIMessage(content=t["fallback_error"])],
-        "current_step": "complete",
-        "is_error": True
-    }
+    return {**state, "messages": msgs + [AIMessage(content=t["fallback_error"])], "current_step": "complete", "is_error": True}
 
 
 def reinitiate_decision_human(state: State) -> State:
@@ -1604,7 +1570,8 @@ def reinitiate_decision_human(state: State) -> State:
 def reinitiate_decision_complete(state: State) -> State:
     """Complete the leave application process."""
     language = state.get("language", "en")
-    t = translations.get(language, translations["en"])
+    translations_arr = translations.get(language, translations["en"])
+    t = {**translations_arr["payroll"], **translations_arr["common"], **translations_arr["chat"], **translations_arr["leave"] }
     last = state["messages"][-1].content if state["messages"] else ""
 
     if state.get("is_error", False) or t["submitted_title"].lower() in last.lower():
@@ -1655,7 +1622,8 @@ def cancel_decision_human(state: State) -> State:
 def cancel_decision_complete(state: State) -> State:
     """Finalize the cancellation and display the widget."""
     language = state.get("language", "en")
-    t = translations.get(language, translations["en"])
+    translations_arr = translations.get(language, translations["en"])
+    t = {**translations_arr["payroll"], **translations_arr["common"], **translations_arr["chat"], **translations_arr["leave"] }
     reason = state.get("reason", "")
 
     if reason:
@@ -1687,7 +1655,8 @@ def withdraw_decision_human(state: State) -> State:
 def withdraw_decision_complete(state: State) -> State:
     """Finalize the withdrawal and display the widget."""
     language = state.get("language", "en")
-    t = translations.get(language, translations["en"])
+    translations_arr = translations.get(language, translations["en"])
+    t = {**translations_arr["payroll"], **translations_arr["common"], **translations_arr["chat"], **translations_arr["leave"] }
     reason = state.get("reason", "")
 
     if reason:

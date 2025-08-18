@@ -32,7 +32,9 @@ def extract_json_from_response(response):
 
 def fetch_data(key, state, param=None):
     """Fetch specific data for question handling."""
-    t = translations.get(state.get("language", "en"), translations["en"])
+    language = state.get("language", "en")
+    translations_arr = translations.get(language, translations["en"])
+    t = {**translations_arr["payroll"], **translations_arr["common"], **translations_arr["chat"], **translations_arr["leave"] }
     if key == "leave_types":
         return ", ".join(lt["name"] for lt in state.get("available_leave_types", []))
     elif key == "balance":
